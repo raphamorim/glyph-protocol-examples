@@ -1,8 +1,16 @@
 """Terminal regressions, with the tui-test CLI installed."""
 
+import fcntl
 import json
+import os
 from pathlib import Path
+import pty
+import re
+import select
+import struct
 import subprocess
+import termios
+import time
 import unittest
 import uuid
 
@@ -71,6 +79,55 @@ class TerminalTest(unittest.TestCase):
         self.tui("wait", "exit", "--timeout", "10000")
         state = json.loads(self.tui("state", "--json"))["data"]
         self.assertEqual(state["exited"], 0)
+
+    def test_resize_during_startup_waits(self):
+        for phase in ("capabilities", "registration"):
+            with self.subTest(phase=phase):
+                master, slave = pty.openpty()
+                fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 5, 80, 0, 0))
+                env = dict(os.environ, TERM="xterm-256color", TERM_PROGRAM="rio")
+                env.pop("TMUX", None)
+                process = subprocess.Popen(
+                    [BINARY], stdin=slave, stdout=slave, stderr=slave, env=env
+                )
+                output = bytearray()
+
+                def read_until(pattern):
+                    deadline = time.monotonic() + 3
+                    while time.monotonic() < deadline:
+                        match = re.search(pattern, output)
+                        if match:
+                            return match
+                        if select.select([master], [], [], 0.1)[0]:
+                            output.extend(os.read(master, 65536))
+                        self.assertIsNone(process.poll(), repr(bytes(output)))
+                    self.fail(f"Missing {pattern!r} in {bytes(output)!r}")
+
+                try:
+                    read_until(rb"\x1b\[(?:0)?c")
+                    if phase == "registration":
+                        os.write(master, b"\x1b_25a1;s;fmt=glyf\x1b\\\x1b[?1;2c")
+                        codepoint = read_until(
+                            rb"\x1b_25a1;r;cp=([0-9a-f]+);[^\x1b]*\x1b\\"
+                        )[1]
+                        reply = b"\x1b_25a1;r;cp=" + codepoint + b";status=0\x1b\\"
+                    else:
+                        reply = b"\x1b[?1;2c"
+
+                    fcntl.ioctl(
+                        slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0)
+                    )
+                    # The resize precedes the reply in the same input batch.
+                    os.write(master, b"\x1b[48;24;80;0;0t" + reply)
+                    read_until(rb"Press any key to quit\.")
+                    os.write(master, b"q")
+                    self.assertEqual(process.wait(timeout=5), 0)
+                finally:
+                    if process.poll() is None:
+                        process.terminate()
+                        process.wait(timeout=5)
+                    os.close(master)
+                    os.close(slave)
 
 
 if __name__ == "__main__":

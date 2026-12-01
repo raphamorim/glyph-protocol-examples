@@ -274,6 +274,9 @@ fn read_until(program: &mut Terminal, mut done: impl FnMut(&Event) -> bool) -> i
             break;
         }
         while let Some(event) = program.try_read_event()? {
+            if let Event::Resize(size) = &event {
+                program.screen_mut().resize((size.col, size.row));
+            }
             if done(&event) {
                 return Ok(());
             }
