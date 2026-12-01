@@ -100,7 +100,11 @@ capability queries, input, and cell rendering. `uncurses-glyph` supplies
 the registration map and typed vector payloads.
 
 The alternate screen shows an original compiled `glyf` check, a `vg`
-check, and a `vg` gradient. The demo sends each format only after the
+check, a `vg` gradient, and eight emoji. It reuses the converted payloads
+in [`svg/emoji`](./svg/emoji): Noto's 😎 🚀 🔥 🎉 and Twemoji's 😀 ❤️ 🍕 🐱.
+Each emoji uses `width=2` and a spare cell beside its codepoint.
+The source assets and their licenses stay in their existing directories.
+The demo sends each format only after the
 terminal advertises it. It draws a registered codepoint after a successful
 reply; otherwise, it shows a text fallback and the reason.
 Rio 0.5.32 supports the `glyf` row. The vector rows need a terminal that
@@ -112,6 +116,8 @@ text fallbacks.
 Press any key to quit. The demo clears its registrations and restores
 the terminal on exit. Cargo pins both libraries to the merged Glyph
 Protocol implementation.
+
+Use a window with at least 17 rows to show every row and the quit prompt.
 
 With the `tui-test` CLI installed, run the terminal regression checks:
 

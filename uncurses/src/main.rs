@@ -13,6 +13,13 @@ use uncurses_glyph::vg::{Glyph, Layer, Paint, Solid, Spread, Stop};
 
 type Terminal = Program<Stdin, Stdout>;
 
+struct Icon<'a> {
+    name: &'static str,
+    fallback: &'static str,
+    payload: GlyphPayload<'a>,
+    options: &'static [(&'static str, &'static str)],
+}
+
 // Original unhinted check outline: one clockwise contour, six on-curve points.
 // The signed 16-bit deltas encode (100,500), (200,700), (400,500),
 // (800,900), (900,800), (400,200) in a 1000-unit em.
@@ -24,11 +31,70 @@ const CHECK_GLYF: &[u8] = &[
 
 fn main() -> io::Result<()> {
     let vectors = vector_icons()?;
-    let icons = [
-        ("glyf check", "+", GlyphPayload::Glyf(CHECK_GLYF)),
-        ("vg check", "+", vectors[0].as_payload()),
-        ("vg sunset", "*", vectors[1].as_payload()),
+    let mut icons = vec![
+        Icon {
+            name: "glyf check",
+            fallback: "+",
+            payload: GlyphPayload::Glyf(CHECK_GLYF),
+            options: &[("upm", "1000"), ("aw", "1000"), ("lh", "1000")],
+        },
+        Icon {
+            name: "vg check",
+            fallback: "+",
+            payload: vectors[0].as_payload(),
+            options: &[],
+        },
+        Icon {
+            name: "vg sunset",
+            fallback: "*",
+            payload: vectors[1].as_payload(),
+            options: &[],
+        },
     ];
+    for (name, fallback, source) in [
+        (
+            "Noto sunglasses",
+            "😎",
+            include_str!("../../svg/emoji/noto/sunglasses.vg"),
+        ),
+        (
+            "Noto rocket",
+            "🚀",
+            include_str!("../../svg/emoji/noto/rocket.vg"),
+        ),
+        (
+            "Noto fire",
+            "🔥",
+            include_str!("../../svg/emoji/noto/fire.vg"),
+        ),
+        (
+            "Noto party",
+            "🎉",
+            include_str!("../../svg/emoji/noto/party.vg"),
+        ),
+        (
+            "Twemoji grinning",
+            "😀",
+            include_str!("../../svg/emoji/twemoji/grinning.vg"),
+        ),
+        (
+            "Twemoji heart",
+            "❤️",
+            include_str!("../../svg/emoji/twemoji/heart.vg"),
+        ),
+        (
+            "Twemoji pizza",
+            "🍕",
+            include_str!("../../svg/emoji/twemoji/pizza.vg"),
+        ),
+        (
+            "Twemoji cat",
+            "🐱",
+            include_str!("../../svg/emoji/twemoji/cat.vg"),
+        ),
+    ] {
+        icons.push(emoji_icon(name, fallback, source)?);
+    }
     let mut program = Program::stdio()?;
     let mut glyphs = GlyphMap::new();
     let result = run(&mut program, &mut glyphs, &icons);
@@ -45,6 +111,33 @@ fn main() -> io::Result<()> {
         .and_then(|()| program.screen_mut().flush());
     let finish = program.finish();
     result.and(clear).and(finish)
+}
+
+fn emoji_icon(
+    name: &'static str,
+    fallback: &'static str,
+    source: &'static str,
+) -> io::Result<Icon<'static>> {
+    let (view_box, layers) = source
+        .split_once('\n')
+        .ok_or_else(|| io::Error::other(format!("{name}: missing vg payload")))?;
+    let view_box: Vec<f32> = view_box
+        .split(',')
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .map_err(io::Error::other)?;
+    let view_box = view_box
+        .try_into()
+        .map_err(|_| io::Error::other(format!("{name}: expected four viewBox numbers")))?;
+    Ok(Icon {
+        name,
+        fallback,
+        payload: GlyphPayload::Vg {
+            view_box,
+            layers: layers.trim_end(),
+        },
+        options: &[("width", "2")],
+    })
 }
 
 fn vector_icons() -> io::Result<[Glyph; 2]> {
@@ -86,7 +179,7 @@ fn vector_icons() -> io::Result<[Glyph; 2]> {
 fn run<'a>(
     program: &mut Terminal,
     glyphs: &mut GlyphMap<'a>,
-    icons: &[(&str, &str, GlyphPayload<'a>)],
+    icons: &[Icon<'a>],
 ) -> io::Result<()> {
     program.init()?;
     program.enter_alt_screen()?;
@@ -109,16 +202,17 @@ fn run<'a>(
     };
     let mut rows = Vec::new();
     let mut pending = BTreeMap::new();
-    for (row, (name, fallback, payload)) in icons.iter().enumerate() {
-        let format = payload.format();
+    for (row, icon) in icons.iter().enumerate() {
+        let Icon { name, fallback, .. } = icon;
+        let format = icon.payload.format();
         if !formats.iter().any(|supported| supported == format) {
             rows.push(format!("{fallback} {name} ({format} not advertised)"));
             continue;
         }
-        let codepoint = glyphs.insert(*payload).map_err(io::Error::other)?;
-        if format == "glyf" {
+        let codepoint = glyphs.insert(icon.payload).map_err(io::Error::other)?;
+        if !icon.options.is_empty() {
             let registration = GlyphRegistration {
-                options: &[("upm", "1000"), ("aw", "1000"), ("lh", "1000")],
+                options: icon.options,
                 ..*glyphs.get(codepoint).expect("just inserted")
             };
             glyphs.insert_at(registration).map_err(io::Error::other)?;
@@ -138,9 +232,9 @@ fn run<'a>(
             }) = event
                 && let Some(row) = pending.remove(codepoint)
             {
-                let (name, fallback, _) = icons[row];
+                let Icon { name, fallback, .. } = icons[row];
                 rows[row] = if *status == 0 {
-                    format!("{codepoint} {name} (U+{:X})", u32::from(*codepoint))
+                    format!("{codepoint}  {name} (U+{:X})", u32::from(*codepoint))
                 } else {
                     format!(
                         "{fallback} {name} (status {status}: {})",
@@ -159,7 +253,11 @@ fn run<'a>(
         for (row, text) in rows.iter().enumerate() {
             screen.set_str((0, row as u16 + 4), text, Style::new());
         }
-        screen.set_str((0, 8), "Press any key to quit.", Style::new());
+        screen.set_str(
+            (0, rows.len() as u16 + 5),
+            "Press any key to quit.",
+            Style::new(),
+        );
         screen.render()?;
         match program.read_event()? {
             Event::KeyPress(_) => return Ok(()),
