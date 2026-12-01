@@ -113,6 +113,12 @@ Press any key to quit. The demo clears its registrations and restores
 the terminal on exit. Cargo pins both libraries to the merged Glyph
 Protocol implementation.
 
+With the `tui-test` CLI installed, run the terminal regression checks:
+
+```sh
+python3 -m unittest discover -s uncurses/tests
+```
+
 ## SVG icons, gradients and emoji (`fmt=vg`)
 
 [`svg/`](./svg) shows `fmt=vg`, the recommended payload format since

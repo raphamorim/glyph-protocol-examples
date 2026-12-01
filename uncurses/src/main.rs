@@ -89,6 +89,7 @@ fn run<'a>(
     icons: &[(&str, &str, GlyphPayload<'a>)],
 ) -> io::Result<()> {
     program.init()?;
+    program.enter_alt_screen()?;
     let probe = Probe {
         glyph_protocol: true,
         ..Probe::default()
@@ -151,7 +152,6 @@ fn run<'a>(
         })?;
     }
 
-    program.enter_alt_screen()?;
     loop {
         let screen = program.screen_mut();
         screen.set_str((0, 0), "uncurses: Glyph Protocol", Style::new());
@@ -161,8 +161,10 @@ fn run<'a>(
         }
         screen.set_str((0, 8), "Press any key to quit.", Style::new());
         screen.render()?;
-        if matches!(program.read_event()?, Event::KeyPress(_)) {
-            return Ok(());
+        match program.read_event()? {
+            Event::KeyPress(_) => return Ok(()),
+            Event::Resize(size) => program.screen_mut().resize((size.col, size.row)),
+            _ => {}
         }
     }
 }
