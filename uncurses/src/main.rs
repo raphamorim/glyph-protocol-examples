@@ -1,0 +1,183 @@
+use std::collections::BTreeMap;
+use std::io::{self, Write};
+use std::time::{Duration, Instant};
+
+use uncurses::ansi::glyph::{GlyphPayload, GlyphRegistration, GlyphReplies, write_glyph_clear};
+use uncurses::event::{Event, GlyphReply};
+use uncurses::program::{Probe, Program};
+use uncurses::style::Style;
+use uncurses::terminal::{Stdin, Stdout};
+use uncurses::text::TextSurface;
+use uncurses_glyph::GlyphMap;
+use uncurses_glyph::vg::{Glyph, Layer, Paint, Solid, Spread, Stop};
+
+type Terminal = Program<Stdin, Stdout>;
+
+// Original unhinted check outline: one clockwise contour, six on-curve points.
+// The signed 16-bit deltas encode (100,500), (200,700), (400,500),
+// (800,900), (900,800), (400,200) in a 1000-unit em.
+const CHECK_GLYF: &[u8] = &[
+    0x00, 0x01, 0x00, 0x64, 0x00, 0xc8, 0x03, 0x84, 0x03, 0x84, 0x00, 0x05, 0x00, 0x00, 0x09, 0x05,
+    0x00, 0x64, 0x00, 0x64, 0x00, 0xc8, 0x01, 0x90, 0x00, 0x64, 0xfe, 0x0c, 0x01, 0xf4, 0x00, 0xc8,
+    0xff, 0x38, 0x01, 0x90, 0xff, 0x9c, 0xfd, 0xa8,
+];
+
+fn main() -> io::Result<()> {
+    let vectors = vector_icons()?;
+    let icons = [
+        ("glyf check", "+", GlyphPayload::Glyf(CHECK_GLYF)),
+        ("vg check", "+", vectors[0].as_payload()),
+        ("vg sunset", "*", vectors[1].as_payload()),
+    ];
+    let mut program = Program::stdio()?;
+    let mut glyphs = GlyphMap::new();
+    let result = run(&mut program, &mut glyphs, &icons);
+    // Clear only the codepoints this application sent, even after an error.
+    let clear = glyphs
+        .iter()
+        .try_for_each(|glyph| {
+            write_glyph_clear(
+                program.screen_mut(),
+                Some(glyph.codepoint),
+                GlyphReplies::Silent,
+            )
+        })
+        .and_then(|()| program.screen_mut().flush());
+    let finish = program.finish();
+    result.and(clear).and(finish)
+}
+
+fn vector_icons() -> io::Result<[Glyph; 2]> {
+    let stops = [
+        Stop {
+            offset: 0.0,
+            color: Solid::Rgba([255, 195, 113, 255]),
+        },
+        Stop {
+            offset: 1.0,
+            color: Solid::Rgba([255, 95, 109, 255]),
+        },
+    ];
+    let check = Glyph::new(
+        [0.0, 0.0, 24.0, 24.0],
+        &[Layer::stroke(
+            "M5 12.5L10 17.5L19 6.5",
+            2.5,
+            Paint::Solid(Solid::Foreground(1.0)),
+        )],
+    )
+    .map_err(io::Error::other)?;
+    let sunset = Glyph::new(
+        [0.0, 0.0, 24.0, 24.0],
+        &[Layer::fill(
+            "M12 2A10 10 0 1 1 11.99 2Z",
+            Paint::Linear {
+                points: [0.0, 2.0, 0.0, 22.0],
+                spread: Spread::Pad,
+                transform: None,
+                stops: &stops,
+            },
+        )],
+    )
+    .map_err(io::Error::other)?;
+    Ok([check, sunset])
+}
+
+fn run<'a>(
+    program: &mut Terminal,
+    glyphs: &mut GlyphMap<'a>,
+    icons: &[(&str, &str, GlyphPayload<'a>)],
+) -> io::Result<()> {
+    program.init()?;
+    let probe = Probe {
+        glyph_protocol: true,
+        ..Probe::default()
+    };
+    let mut caps = probe.query_capabilities(program, &[])?;
+    read_until(program, |event| caps.record(event))?;
+    program.apply_capabilities(&probe, &caps)?;
+
+    let formats = caps
+        .glyph_protocol()
+        .map(|support| support.formats.as_slice())
+        .unwrap_or_default();
+    let support = if formats.is_empty() {
+        "Glyph Protocol not advertised.".to_owned()
+    } else {
+        format!("Advertised formats: {}", formats.join(", "))
+    };
+    let mut rows = Vec::new();
+    let mut pending = BTreeMap::new();
+    for (row, (name, fallback, payload)) in icons.iter().enumerate() {
+        let format = payload.format();
+        if !formats.iter().any(|supported| supported == format) {
+            rows.push(format!("{fallback} {name} ({format} not advertised)"));
+            continue;
+        }
+        let codepoint = glyphs.insert(*payload).map_err(io::Error::other)?;
+        if format == "glyf" {
+            let registration = GlyphRegistration {
+                options: &[("upm", "1000"), ("aw", "1000"), ("lh", "1000")],
+                ..*glyphs.get(codepoint).expect("just inserted")
+            };
+            glyphs.insert_at(registration).map_err(io::Error::other)?;
+        }
+        pending.insert(codepoint, row);
+        rows.push(format!("{fallback} {name} (no registration reply)"));
+    }
+
+    if !glyphs.is_empty() {
+        glyphs.register_all(program.screen_mut())?;
+        program.screen_mut().flush()?;
+        read_until(program, |event| {
+            if let Event::Glyph(GlyphReply::Register {
+                codepoint,
+                status,
+                reason,
+            }) = event
+                && let Some(row) = pending.remove(codepoint)
+            {
+                let (name, fallback, _) = icons[row];
+                rows[row] = if *status == 0 {
+                    format!("{codepoint} {name} (U+{:X})", u32::from(*codepoint))
+                } else {
+                    format!(
+                        "{fallback} {name} (status {status}: {})",
+                        reason.as_deref().unwrap_or("registration rejected")
+                    )
+                };
+            }
+            pending.is_empty()
+        })?;
+    }
+
+    program.enter_alt_screen()?;
+    loop {
+        let screen = program.screen_mut();
+        screen.set_str((0, 0), "uncurses: Glyph Protocol", Style::new());
+        screen.set_str((0, 2), &support, Style::new());
+        for (row, text) in rows.iter().enumerate() {
+            screen.set_str((0, row as u16 + 4), text, Style::new());
+        }
+        screen.set_str((0, 8), "Press any key to quit.", Style::new());
+        screen.render()?;
+        if matches!(program.read_event()?, Event::KeyPress(_)) {
+            return Ok(());
+        }
+    }
+}
+
+fn read_until(program: &mut Terminal, mut done: impl FnMut(&Event) -> bool) -> io::Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+        if !program.poll_event(Some(remaining))? {
+            break;
+        }
+        while let Some(event) = program.try_read_event()? {
+            if done(&event) {
+                return Ok(());
+            }
+        }
+    }
+    Ok(())
+}
