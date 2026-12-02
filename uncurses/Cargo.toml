@@ -1,0 +1,10 @@
+[package]
+name = "uncurses-glyph-protocol-example"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Glyph Protocol icons in an uncurses terminal UI."
+
+[dependencies]
+uncurses = { git = "https://github.com/aymanbagabas/uncurses", rev = "a0344c9daef026479837551cdf4c634330db14c7" }
+uncurses-glyph = { git = "https://github.com/aymanbagabas/uncurses", rev = "a0344c9daef026479837551cdf4c634330db14c7" }

@@ -2,8 +2,8 @@
 
 Small demos that exercise [Glyph Protocol][blog]'s payload formats
 (`vg`, `glyf`, `colrv0` and `colrv1`) across Rust, Go, TypeScript,
-and Jam — plus an [ultraviolet](./ultraviolet) full-screen TUI
-variant in Go.
+and Jam, plus full-screen TUIs with [ultraviolet](./ultraviolet) in Go
+and [uncurses](./uncurses) in Rust.
 
 Each demo detects support the way the spec says (§3.4): it sends `s`
 followed by DA1 (`CSI c`) and reads until the DA1 reply. An `s` reply
@@ -78,17 +78,52 @@ posts:
 | [ink](./ink)       | TypeScript | `cd ink && npm install && npm run build && npm start` |
 | [ncurses-jam](./ncurses-jam) | Jam | `cd ncurses-jam && jam run -lncurses glyph.jam` |
 | [ultraviolet](./ultraviolet) | Go | `cd ultraviolet && go run .` |
+| [uncurses](./uncurses) | Rust | `cd uncurses && cargo run --locked` |
 
 The first four share the same wire behaviour, printed layout, and
 payload constants — only the language differs, except that
 `ncurses-jam` doesn't print the `vg` rows yet. The `ratatui` /
 `bubbletea` / `ink` directory names are historical: those demos no
 longer use the framework they're named after, since the point is the
-protocol, not the TUI. The exception is `ultraviolet`, which *does*
-drive [Charm's ultraviolet][uv] as a real alt-screen TUI rather than a
-plain-CLI print. If you want to port the protocol to another language,
+protocol, not the TUI. The `ultraviolet` demo drives
+[Charm's ultraviolet][uv] as an alternate-screen TUI. The `uncurses`
+demo also uses a full-screen interface. If you want to port the protocol
+to another language,
 the wire helpers at the top of each entry file are the whole story
 (APC sequence construction + base64 payloads).
+
+### uncurses
+
+The [uncurses demo](./uncurses) uses
+[uncurses](https://github.com/aymanbagabas/uncurses) for terminal access,
+capability queries, input, and cell rendering. `uncurses-glyph` supplies
+the registration map and typed vector payloads.
+
+The alternate screen shows an original compiled `glyf` check, a `vg`
+check, a `vg` gradient, and eight emoji. It reuses the converted payloads
+in [`svg/emoji`](./svg/emoji): Noto's 😎 🚀 🔥 🎉 and Twemoji's 😀 ❤️ 🍕 🐱.
+Each emoji uses `width=2` and a spare cell beside its codepoint.
+The source assets and their licenses stay in their existing directories.
+The demo sends each format only after the
+terminal advertises it. It draws a registered codepoint after a successful
+reply; otherwise, it shows a text fallback and the reason.
+Rio 0.5.32 supports the `glyf` row. The vector rows need a terminal that
+advertises `vg`.
+
+On Apple Terminal, uncurses skips APC capability queries and shows the
+text fallbacks.
+
+Press any key to quit. The demo clears its registrations and restores
+the terminal on exit. Cargo pins both libraries to the merged Glyph
+Protocol implementation.
+
+Use a window with at least 17 rows to show every row and the quit prompt.
+
+With the `tui-test` CLI installed, run the terminal regression checks:
+
+```sh
+python3 -m unittest discover -s uncurses/tests
+```
 
 ## SVG icons, gradients and emoji (`fmt=vg`)
 
