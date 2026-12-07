@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Emit the `fmt=vg` glyphs the ratatui, bubbletea and ink demos register.
+"""Emit the `fmt=vg` glyphs the ratatui and ink demos register.
 
     python3 build_vg.py             > ratatui/src/vg.rs
-    python3 build_vg.py --lang go   > bubbletea/vg.go
     python3 build_vg.py --lang ts   > ink/source/vg.ts
 
 Sources, all in svg/:
@@ -89,26 +88,6 @@ def rust():
         print("];")
 
 
-def go():
-    print("\n".join("// " + l for l in HEADER.splitlines()))
-    print()
-    print("package main")
-    print()
-    print("type vgGlyph struct {")
-    print("\tcp      uint32")
-    print("\tvb      string")
-    print("\textra   string // e.g. width=2; empty for none")
-    print("\tpayload string")
-    print("}")
-    for name, rows in numbered():
-        ident = "vg" + "".join(p.capitalize() for p in name.split("_"))
-        print()
-        print(f"var {ident} = []vgGlyph{{")
-        for cp, vb, extra, payload in rows:
-            print(f"\t{{0x{cp:x}, {json.dumps(vb)}, {json.dumps(extra)}, `{payload}`}},")
-        print("}")
-
-
 def ts():
     print("\n".join("// " + l for l in HEADER.splitlines()))
     print()
@@ -130,9 +109,9 @@ def ts():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--lang", choices=("rust", "go", "ts"), default="rust")
+    ap.add_argument("--lang", choices=("rust", "ts"), default="rust")
     args = ap.parse_args()
-    {"rust": rust, "go": go, "ts": ts}[args.lang]()
+    {"rust": rust, "ts": ts}[args.lang]()
 
 
 if __name__ == "__main__":

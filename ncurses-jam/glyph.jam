@@ -1,6 +1,6 @@
 // Glyph Protocol demo — Jam + ncurses.
 //
-// A fourth port of the demo that lives beside the Rust / Go / TS ones.
+// A third port of the demo that lives beside the Rust / TS ones.
 // It exercises the protocol's three payload formats:
 //
 //   colrv1 : "Rio Terminal Emulator" via Typearture's Nabla, plus Noto

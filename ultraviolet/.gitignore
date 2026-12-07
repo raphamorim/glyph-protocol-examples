@@ -1,7 +1,0 @@
-# Built binary (default name = directory name)
-/ultraviolet
-*.exe
-*.o
-
-# OS cruft
-.DS_Store

@@ -4,7 +4,7 @@
 // register fn writes one APC `r` (register) sequence per glyph;
 // each emit fn writes a line of text already mapped to the PUA
 // codepoints the register fns bound. Payloads and codepoints are
-// the same tables used by the Rust / Go / TS demos.
+// the same tables used by the Rust / TS demos.
 
 extern fn write(fd: i32, buf: *const[] u8, count: u64) i64;
 

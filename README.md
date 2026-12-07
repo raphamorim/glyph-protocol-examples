@@ -1,9 +1,8 @@
 # glyph-protocol-examples
 
 Small demos that exercise [Glyph Protocol][blog]'s payload formats
-(`vg`, `glyf`, `colrv0` and `colrv1`) across Rust, Go, TypeScript,
-and Jam, plus full-screen TUIs with [ultraviolet](./ultraviolet) in Go
-and [uncurses](./uncurses) in Rust.
+(`vg`, `glyf`, `colrv0` and `colrv1`) across Rust, TypeScript
+and Jam, plus a full-screen TUI with [uncurses](./uncurses) in Rust.
 
 Each demo detects support the way the spec says (§3.4): it sends `s`
 followed by DA1 (`CSI c`) and reads until the DA1 reply. An `s` reply
@@ -36,7 +35,7 @@ terminal lists it. Then the demo prints:
   `width=2;size=contain` combo. Each glyph prints over a grey
   background block so the cell box (and where the §8.5 transform put
   the outline inside it) is visible.
-- `vg …` (four rows; ratatui, bubbletea and ink):
+- `vg …` (four rows; ratatui and ink):
   [`fmt=vg`](#svg-icons-gradients-and-emoji-fmtvg), SVG path
   data and paint sent as text. Six icons; gradients, clips and a
   butt/miter stroke; then Noto emoji (gradients) and Twemoji emoji, each
@@ -74,23 +73,18 @@ posts:
 | Directory | Language   | Run |
 |-----------|------------|-----|
 | [ratatui](./ratatui)   | Rust       | `cd ratatui && cargo run` |
-| [bubbletea](./bubbletea) | Go         | `cd bubbletea && go run .` |
 | [ink](./ink)       | TypeScript | `cd ink && npm install && npm run build && npm start` |
 | [ncurses-jam](./ncurses-jam) | Jam | `cd ncurses-jam && jam run -lncurses glyph.jam` |
-| [ultraviolet](./ultraviolet) | Go | `cd ultraviolet && go run .` |
 | [uncurses](./uncurses) | Rust | `cd uncurses && cargo run --locked` |
 
-The first four share the same wire behaviour, printed layout, and
+The first three share the same wire behaviour, printed layout, and
 payload constants — only the language differs, except that
-`ncurses-jam` doesn't print the `vg` rows yet. The `ratatui` /
-`bubbletea` / `ink` directory names are historical: those demos no
-longer use the framework they're named after, since the point is the
-protocol, not the TUI. The `ultraviolet` demo drives
-[Charm's ultraviolet][uv] as an alternate-screen TUI. The `uncurses`
-demo also uses a full-screen interface. If you want to port the protocol
-to another language,
-the wire helpers at the top of each entry file are the whole story
-(APC sequence construction + base64 payloads).
+`ncurses-jam` doesn't print the `vg` rows yet. The `ratatui` / `ink`
+directory names are historical: those demos no longer use the framework
+they're named after, since the point is the protocol, not the TUI. The
+`uncurses` demo uses a full-screen interface. If you want to port the
+protocol to another language, the wire helpers at the top of each entry
+file are the whole story (APC sequence construction + base64 payloads).
 
 ### uncurses
 
@@ -138,7 +132,7 @@ spec and implements it in Rio.
 python3 svg/demo.py
 ```
 
-The ratatui, bubbletea and ink demos print a few `vg` rows next to the
+The ratatui and ink demos print a few `vg` rows next to the
 other formats; this one shows all of it. It asks the terminal for `fmt`
 support and, when `vg` is listed, prints:
 
@@ -260,25 +254,18 @@ of their respective strings and emit language-specific modules. Pass
 
 ```bash
 python3 build_nabla_rio.py                 > ratatui/src/colorv2.rs
-python3 build_nabla_rio.py --lang go       > bubbletea/nabla_rio.go
 python3 build_nabla_rio.py --lang ts       > ink/source/nabla_rio.ts
 
 python3 build_zupra_using.py               > ratatui/src/zupra_using.rs
-python3 build_zupra_using.py --lang go     > bubbletea/zupra_using.go
 python3 build_zupra_using.py --lang ts     > ink/source/zupra_using.ts
 
 python3 build_vg.py                        > ratatui/src/vg.rs
-python3 build_vg.py --lang go              > bubbletea/vg.go
 python3 build_vg.py --lang ts              > ink/source/vg.ts
 ```
 
 `build_vg.py` needs no virtualenv: it reads the icons through
 `svg/svg2glyph.py`, the hand-drawn glyphs from `svg/demo.py` and the
 converted emoji from `svg/emoji/`.
-
-The ultraviolet demo uses copies of the Go modules
-(`ultraviolet/nabla_rio.go`, `ultraviolet/zupra_using.go`); run the
-`--lang go` commands into those paths too.
 
 Re-run whichever ones you care about after swapping fonts or demo
 strings.
@@ -304,13 +291,12 @@ Code: MIT, same as Rio. Nabla: [SIL Open Font License 1.1](fonts/OFL.txt).
 The icons under `svg/icons` and the emoji under `svg/emoji` keep their
 own licences, in each set's directory (see
 [`svg/emoji/README.md`](svg/emoji/README.md)); the `vg` modules
-generated from them (`ratatui/src/vg.rs`, `bubbletea/vg.go`,
-`ink/source/vg.ts`) carry the same terms.
+generated from them (`ratatui/src/vg.rs`, `ink/source/vg.ts`)
+carry the same terms.
 
 [blog]: https://rapha.land/introducing-glyph-protocol-for-terminals/
 [rio]: https://raphamorim.io/rio
 [spec]: https://github.com/raphamorim/rio/blob/main/specs/glyph-protocol.md
-[uv]: https://github.com/charmbracelet/ultraviolet
 [nabla]: https://fonts.google.com/specimen/Nabla?preview.script=Latn
 [nanoemoji-fonts]: https://github.com/googlefonts/nanoemoji/tree/main/tests/fonts
 [zupra]: https://www.dafont.com/zupra-3d-eye-fs.font
